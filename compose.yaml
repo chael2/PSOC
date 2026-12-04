@@ -1,0 +1,15 @@
+# PSOC MVP. 서비스는 단계별로 추가한다 (M2: pcapgen·suricata, M5: web).
+name: psoc
+
+services:
+  test:
+    build:
+      context: ./backend
+      target: dev
+    working_dir: /app
+    volumes:
+      - ./backend:/app
+    network_mode: none      # 단위 테스트는 오프라인
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    profiles: ["test"]

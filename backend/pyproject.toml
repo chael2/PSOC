@@ -1,0 +1,26 @@
+[project]
+name = "psoc"
+version = "0.1.0"
+description = "Personal Security Operations Center (MVP)"
+requires-python = ">=3.12,<3.13"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+markers = [
+    "network: 소켓 접속을 허용하는 테스트 (기본은 모든 접속 차단)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+cache-dir = "/tmp/ruff-cache"
+
+[tool.ruff.lint]
+# DTZ: 시간대 없는 datetime 금지, S: 보안(bandit 계열)
+select = ["E", "F", "I", "B", "DTZ", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
