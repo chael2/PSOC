@@ -77,6 +77,11 @@ services:
       - ./data:/data:ro
     read_only: true
     tmpfs: ["/tmp"]
+    healthcheck:   # demo.sh가 준비될 때까지 기다리는 데 쓴다 (호스트에 curl 불필요)
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     profiles: ["demo"]
