@@ -1,4 +1,5 @@
 # PSOC MVP. 서비스는 단계별로 추가한다 (M5: web).
+# --profile demo 서비스는 scripts/run_sensor.sh 와 scripts/demo.sh 가 사용한다.
 name: psoc
 
 services:
@@ -36,6 +37,21 @@ services:
     volumes:
       - ./sensors/suricata/suricata.yaml:/etc/suricata/suricata.yaml:ro
       - ./sensors/suricata/rules:/rules:ro
+      - ./data:/data
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    profiles: ["demo"]
+
+  # CLI (ingest, correlate, report). 입력은 data/, 결과는 data/psoc.sqlite3
+  psoc:
+    build:
+      context: ./backend
+      target: runtime
+    user: "1000:1000"
+    working_dir: /app
+    entrypoint: ["python", "-m", "psoc"]
+    volumes:
       - ./data:/data
     network_mode: none
     cap_drop: [ALL]

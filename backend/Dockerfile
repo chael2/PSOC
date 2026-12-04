@@ -15,6 +15,8 @@ WORKDIR /app
 FROM base AS runtime
 COPY requirements/base.txt /tmp/requirements.txt
 RUN pip install --require-hashes --no-deps -r /tmp/requirements.txt
+COPY src /app/src
+ENV PYTHONPATH=/app/src
 USER psoc
 
 # dev: 테스트 도구 포함
