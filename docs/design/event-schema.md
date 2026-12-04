@@ -2,6 +2,8 @@
 
 상태: Phase 0 제안, 개정 3 (한국어판, 2026-11-17). 아직 승인되지 않았다.
 
+개정 3.1 (2026-11-17, T01 후속): Redis 결정 B(P1-Q2 대화상 결정, ADR-0025 승인 대기)에 맞춰 §1·§2·§3을 고쳤다. Redis Streams는 Phase 2d부터 쓰고, 수집 정합성의 기준은 PostgreSQL이다. §3의 새 형식은 **제안**이며, 확정은 2d 설계에서 한다.
+
 태그: **[V]** 검증됨 (레거시) · **[R]** 권고 · **[A]** 가정 · **[Q]** 미해결 질문
 
 모든 스키마는 코드의 Pydantic v2 모델이 기준(source of truth)이다. 빌드 단계에서 JSON Schema를 `docs/api/`로 내보낸다 [R]. 타임스탬프는 `Z`로 끝나는 RFC 3339 UTC 형식이고, IP는 IPv4/IPv6로 검증한 문자열이다.
@@ -13,12 +15,15 @@
 | 묶음 | 쓰이는 곳 | 목적 |
 |---|---|---|
 | **스트림 봉투(envelope)** | 모든 Redis Streams 메시지 | 라우팅, 버전 관리, 추적 |
-| **원본 이벤트** (`psoc.events.raw`) | 커넥터·전송기 → 정규화기 | 신뢰할 수 없는 바이트 + `raw_ref` |
+| **원본 배치 기록** (`raw_batches`, 원본 저장소) | `ingest-api`·로컬 커넥터 → 정규화기 | 신뢰할 수 없는 원본 바이트와 해시. 정합성의 기준 (2c부터) |
+| **원본 도착 신호** (`psoc.events.raw`) | 수집 경로 → 정규화기 | 원본 바이트 없이 `raw_ref`만 담은 신호 (2d부터, 제안) |
 | **Common Event v1** (`psoc.events.normalized`, `events` 테이블) | 정규화기 → 모든 모듈 | 정규화된 형식 |
 | **경보·인시던트·ActionRequest 변경 이벤트** | `psoc.alerts.changed`, `psoc.incidents.changed`, `psoc.soar.actions` | 도메인 알림 |
 | **감사 레코드** | `audit_log` | 책임 추적 |
 
 ## 2. 스트림 봉투
+
+> Redis Streams는 **Phase 2d부터** 도입한다 (ADR-0004, ADR-0025). 2c까지는 이 절의 스트림이 없고, 수집은 PostgreSQL `raw_batches` 커밋으로 끝난다. 2d부터도 스트림은 "처리할 것이 생겼다"는 신호 전달 계층이며, 메시지가 유실되거나 중복되어도 PostgreSQL 기준 대조 작업과 멱등성으로 결과가 같아야 한다.
 
 ```json
 {
@@ -38,7 +43,7 @@ Redis Streams는 필드·값 쌍을 저장하므로, 봉투는 정규화된(cano
 
 | 스트림 | 발행자 | 소비자 (그룹) | 페이로드 |
 |---|---|---|---|
-| `psoc.events.raw` | `ingest-api`, 로컬 커넥터 | `normalize` | §3 |
+| `psoc.events.raw` | `ingest-api`, 로컬 커넥터 (`raw_batches` 커밋 뒤) | `normalize` | §3.2 (참조만) |
 | `psoc.events.normalized` | 정규화기 | `detect`, `enrich`, `endpoint` | `{event_id, observed_at, kind, source_id}` (전체 이벤트가 아니라 참조) |
 | `psoc.alerts.changed` | detect, api | `soar`, `notify` (나중에) | `{alert_id, change: created|updated|status, severity}` |
 | `psoc.incidents.changed` | api | `soar` | `{incident_id, change}` |
@@ -46,9 +51,33 @@ Redis Streams는 필드·값 쌍을 저장하므로, 봉투는 정규화된(cano
 | `psoc.analysis.jobs` | api | `analysis`, `sandbox` | `{job_id}` |
 | `psoc.dlq.<stream>` | 프레임워크 | (수동 처리) | `{original, error, attempts}` |
 
-규칙: 메시지에는 **본문이 아니라 ID**를 담는다. 예외는 `events.raw`로, 바이트를 한 번은 실어 날라야 하기 때문이다. 소비자는 PostgreSQL에서 최신 상태를 읽으므로 오래된 메시지가 최신 상태를 덮어쓸 수 없다 [R].
+규칙: 메시지에는 **본문이 아니라 ID**를 담는다. 소비자는 PostgreSQL에서 최신 상태를 읽으므로 오래된 메시지가 최신 상태를 덮어쓸 수 없다 [R].
 
-## 3. 원본 이벤트 (`events.raw` 페이로드)
+개정 3까지는 `events.raw`를 예외로 두고 원본 바이트를 메시지에 한 번 실어 날랐다. Redis 결정 B에서는 원본이 이미 `raw_batches` 커밋으로 저장된 뒤에 신호를 보내므로 바이트를 실어 나를 이유가 없다. 그래서 **예외를 없애는 것을 제안한다** [R]. 근거와 남은 질문은 §3.3에 있다.
+
+## 3. 원본 기록과 도착 신호
+
+### 3.1 PostgreSQL 기준 원본 기록 (2c부터)
+
+`ingest-api`는 원본 바이트를 파싱하기 전에 저장하고, 배치 레코드를 `raw_batches`에 커밋한 뒤 `202`를 응답한다 (component-design §5.1, ADR-0025). 이 기록이 "무엇을 받았는가"의 기준이다.
+
+`raw_batches` 레코드가 담아야 할 정보 [R] (컬럼 이름과 타입은 2c 설계에서 확정한다):
+
+| 정보 | 설명 |
+|---|---|
+| `batch_id` | 배치 식별자 (예: `b-20261117-0912-3b1f-0007`). `raw_ref.batch_id`가 가리키는 값 |
+| `source_id`, `source_kind` | 토큰에 묶인 소스와 형식 (`suricata_eve` 등) |
+| `received_at` | PSOC가 붙인 수신 시각 (UTC). 소스 자체 시각은 정규화 때 `observed_at`으로 추출한다 |
+| `line_count`, `byte_size`, `encoding` | 배치 크기와 인코딩 |
+| 배치 sha256, 줄 단위 sha256 | 원본 무결성과 증거 출처(provenance) 확인용 |
+| 정규화 진행 위치 | 어디까지 처리했는지. 대조 작업은 이 값으로 미처리 배치를 찾는다 (2d) |
+| `Idempotency-Key` 연결 | 같은 배치를 다시 보내도 새 배치가 생기지 않게 한다 (API §1) |
+
+원본 바이트는 변경 불가(append-only)로 다루고, Common Event에는 복사하지 않는다 (§4 필드 규칙). 정규화기는 `raw_ref`로 원본 저장소에서 읽는다.
+
+### 3.2 Redis 도착 신호 (`events.raw` 페이로드, 2d부터, 제안)
+
+`raw_batches` 커밋 **뒤에** 발행한다. 발행이 실패해도 수집 요청은 실패시키지 않는다 (component-design §5.1).
 
 ```json
 {
@@ -58,17 +87,29 @@ Redis Streams는 필드·값 쌍을 저장하므로, 봉투는 정규화된(cano
   "raw_ref": {
     "store": "raw",
     "batch_id": "b-20261117-0912-3b1f-0007",
-    "line_no": 1842,
-    "sha256": "e3b0c442…"
-  },
-  "encoding": "utf-8",
-  "raw": "{\"timestamp\":\"2026-11-17T09:12:02.998+0000\",\"event_type\":\"alert\", … }",
-  "raw_truncated": false
+    "line_from": 1,
+    "line_to": 5000,
+    "sha256": "<배치 sha256>"
+  }
 }
 ```
 
-- 스트림 안의 `raw`는 64 KiB로 제한한다. 그보다 긴 줄이면 `raw_truncated`를 true로 두고, 정규화기가 `raw_ref`로 원본 저장소에서 전체를 읽는다 [R].
-- `received_at`은 PSOC가 붙인다. 소스 자체의 타임스탬프는 나중에 `observed_at`으로 추출한다.
+- 메시지는 식별자와 참조만 담는다: `source_id`, `source_kind`, `received_at`, `raw_ref`(배치 ID, 줄 범위, 배치 해시). 봉투의 `msg_id`·`trace_id`는 §2와 같다.
+- 정규화기는 메시지를 받으면 `raw_batches`에서 배치 상태와 진행 위치를 다시 읽고, 처리하지 않은 줄만 원본 저장소에서 읽는다. 같은 신호가 두 번 와도 결과가 같다 (멱등성).
+- 개정 3의 `encoding`, `raw`(64 KiB 제한), `raw_truncated` 필드는 이 제안에서 뺀다. `encoding`은 `raw_batches`에 둔다.
+
+### 3.3 원본 바이트를 메시지에 넣지 않는 근거와 남은 질문
+
+근거 [R]:
+- 원본은 신호 발행 전에 이미 PostgreSQL 기준으로 저장되어 있다. 메시지에 다시 실으면 같은 원본이 두 곳에 생기고, 어느 쪽이 기준인지 흐려진다 (ADR-0025, 독립 리뷰 HI-02·AI-05: 처리 기준은 `raw_batches`, Redis는 신호).
+- 신뢰할 수 없는 원본 바이트를 Redis에 두지 않으면 Redis 쪽 노출 범위, 메모리 사용량, 스트림 트리밍에 따른 보존 문제가 줄어든다. 이 항목은 이 문서의 판단이며 [A] 측정하지 않았다.
+- 정규화기가 항상 원본 저장소에서 읽으면 처리 경로가 하나가 된다. 개정 3에서는 64 KiB보다 긴 줄만 원본 저장소에서 읽어서 경로가 둘이었다.
+
+남은 질문 [Q] (근거가 부족해 확정하지 않는다):
+- 원본 바이트를 어디에 저장하는가: PostgreSQL 안(예: 배치 단위 `bytea`)인가, PostgreSQL이 해시와 위치를 기록하는 별도 원본 저장소(파일, 배치를 닫을 때 fsync)인가. 현재 문서들은 "원본 저장소"와 "PostgreSQL에 기록"을 함께 쓰고 있다. 2c 설계에서 정한다.
+- 신호 단위: 배치마다 메시지 하나인가, 큰 배치를 줄 범위로 나누는가. 위 예시의 `line_from`·`line_to`는 나누는 경우를 위한 자리이다.
+- 정규화기가 원본 저장소를 읽을 때 드는 비용과 지연. 2d에서 측정한다.
+- 로컬 커넥터(Phase 3)도 같은 `raw_batches` 경로를 쓰는가.
 
 ## 4. Common Event v1
 

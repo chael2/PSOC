@@ -157,3 +157,14 @@ Phase 1을 시작하려면 다음이 필요하다.
   - 주기 작업은 기동할 때 밀린 것을 따라잡는다.
 - **Windows 에이전트 권한:** 읽기 전용 단계에서는 SYSTEM 대신 가상 서비스 계정으로 실행한다 (ADR-0019 전제조건 2).
 - **VMware 샌드박스:** 소유자의 주 PC 하이퍼바이저 위에서 샘플이 실행되므로, 별도 물리 장비보다 격리 강도가 낮다는 잔여 위험을 기록했다.
+
+---
+
+## 10. 후속 메모 (T01 환경 점검과 문서 정합성, 2026-11-17)
+
+이 보고서의 §1~§9는 Phase 0 당시 기록이므로 고치지 않았다. 이후 확인된 사항만 덧붙인다.
+
+- **R13 / F6 (부분 해소):** T01 환경 점검에서 실제 Docker 엔진은 Docker Desktop(`docker-desktop`)이고, WSL 내부 Docker CE `dockerd`는 실행되지 않음을 확인했다. 남은 위험(systemd를 켤 때의 소켓 경합, 과거 데이터 `/var/lib/docker` 약 2.4 GB의 무결성 미확인)과 정책은 ADR-0024(제안)와 `design/phase1-plan.md` C-8에 있다.
+- **R10:** Redis 결정 B(대화상 결정)에 따라 정합성의 기준은 PostgreSQL이고, Redis는 Phase 2d부터 신호 전달 계층으로 쓴다 (ADR-0025 예정).
+- **Q-19:** 답변("Docker Desktop만 사용")은 그대로다. `kali-linux` WSL Integration은 해제했고, 대상은 `Ubuntu-22.04`만이다.
+- Phase 1 질문 P1-Q1~Q7의 대화상 결정은 `design/phase1-plan.md` §4에 기록했다. Phase 1 구현은 시작하지 않았다.
