@@ -8,6 +8,7 @@ import json
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import quote
 
 from psoc.models import NormalizedEvent
 
@@ -161,6 +162,16 @@ class Store:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.executescript(SCHEMA)
+
+    @classmethod
+    def open_readonly(cls, path: str | Path) -> "Store":
+        """읽기 전용으로 연다 (웹 화면용). 스키마를 만들거나 데이터를 바꾸지 못한다."""
+        self = cls.__new__(cls)
+        self.conn = sqlite3.connect(
+            f"file:{quote(str(path))}?mode=ro", uri=True, check_same_thread=False
+        )
+        self.conn.row_factory = sqlite3.Row
+        return self
 
     def close(self) -> None:
         self.conn.close()

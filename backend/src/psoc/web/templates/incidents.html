@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}인시던트 목록 · PSOC{% endblock %}
+{% block content %}
+<h1>인시던트 <span class="count">전체 {{ total }}건{% if active %} 중 {{ items|length }}건 표시{% endif %}</span></h1>
+<p class="note">인시던트는 관찰된 이벤트를 규칙으로 묶은 <strong>추론 결과</strong>입니다. 근거와 원본 이벤트는 상세에서 확인하세요.</p>
+
+<nav class="chips" aria-label="심각도 필터">
+  <a class="chip{% if not active %} on{% endif %}" href="/incidents">전체 {{ total }}</a>
+  {% for sev, n in counts.items() %}
+  <a class="chip sev-{{ sev }}{% if active == sev %} on{% endif %}" href="/incidents?severity={{ sev }}">{{ sev }} {{ n }}</a>
+  {% endfor %}
+</nav>
+
+{% if items %}
+<table>
+  <thead>
+    <tr><th>심각도</th><th>ID</th><th>client_ip</th><th>시작 (UTC)</th><th>지속</th><th class="num">이벤트</th><th class="num">알림</th><th class="num">TI</th><th>발동한 룰</th><th>접촉 대상</th></tr>
+  </thead>
+  <tbody>
+  {% for it in items %}{% set i = it.inc %}
+    <tr>
+      <td><span class="sev sev-{{ i.severity }}">{{ i.severity }}</span></td>
+      <td><a href="/incidents/{{ i.incident_id }}">{{ i.incident_id }}</a></td>
+      <td class="mono">{{ i.client_ip }}</td>
+      <td class="mono">{{ i.start_at[:19] }}</td>
+      <td>{{ it.duration }}</td>
+      <td class="num">{{ i.event_count }}</td>
+      <td class="num">{{ i.alert_count }}</td>
+      <td class="num">{{ i.ti_match_count }}</td>
+      <td>{% for r in it.rules %}<div>{{ r }}</div>{% else %}<span class="muted">알림 없음 (위협 정보 일치만)</span>{% endfor %}</td>
+      <td class="mono">{% for t in it.targets %}<div>{{ t }}</div>{% endfor %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>표시할 인시던트가 없습니다.</p>
+{% endif %}
+{% endblock %}

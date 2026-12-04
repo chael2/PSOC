@@ -10,6 +10,7 @@ services:
     working_dir: /app
     volumes:
       - ./backend:/app
+      - ./compose.yaml:/compose.yaml:ro   # compose 정책 테스트용
     network_mode: none      # 단위 테스트는 오프라인
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -55,6 +56,27 @@ services:
       - ./data:/data
       - ./demo:/demo:ro
     network_mode: none
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    profiles: ["demo"]
+
+  # 읽기 전용 웹 화면. 인증이 없으므로 호스트 loopback(127.0.0.1)에만 게시한다 (ADR-0026).
+  web:
+    build:
+      context: ./backend
+      target: runtime
+    user: "1000:1000"
+    working_dir: /app
+    entrypoint: ["python", "-m", "uvicorn", "--factory", "psoc.web.app:create_app_from_env"]
+    command: ["--host", "0.0.0.0", "--port", "8000"]   # 컨테이너 안에서는 0.0.0.0이어야 포트 게시가 동작한다
+    environment:
+      PSOC_DB: /data/psoc.sqlite3
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/data:ro
+    read_only: true
+    tmpfs: ["/tmp"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     profiles: ["demo"]

@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}{{ inc.incident_id }} · PSOC{% endblock %}
+{% block content %}
+<p><a href="/incidents">← 목록</a></p>
+<h1><span class="sev sev-{{ inc.severity }}">{{ inc.severity }}</span> {{ inc.title }}</h1>
+
+<section class="cards">
+  <div class="card"><div class="k">client_ip</div><div class="v mono">{{ inc.client_ip }}</div></div>
+  <div class="card"><div class="k">지속 시간</div><div class="v">{{ duration }}</div><div class="s mono">{{ inc.start_at[:19] }} ~ {{ inc.end_at[11:19] }} UTC</div></div>
+  <div class="card"><div class="k">이벤트</div><div class="v">{{ inc.event_count }}건</div>
+    <div class="s">{% for k, n in info.kinds.items() %}{{ k }} {{ n }}{% if not loop.last %} · {% endif %}{% endfor %}</div></div>
+  <div class="card"><div class="k">알림 / 위협 정보 일치</div><div class="v">{{ inc.alert_count }} / {{ inc.ti_match_count }}</div></div>
+  <div class="card wide"><div class="k">접촉한 외부 대상 <span class="tag tag-observed">관찰</span></div>
+    <div class="s mono">{% for d in info.domains %}{{ d }}{% if not loop.last %}, {% endif %}{% endfor %}{% if info.domains and info.peers %} · {% endif %}{% for p in info.peers %}{{ p }}{% if not loop.last %}, {% endif %}{% endfor %}</div></div>
+</section>
+
+<dl class="meta">
+  <dt>ID</dt><dd class="mono">{{ inc.incident_id }}</dd>
+  <dt>묶음 규칙</dt><dd class="mono">{{ inc.rule }} (간격 {{ inc.window_seconds }}초 이내)</dd>
+</dl>
+
+<section>
+  <h2>추론 근거 <span class="tag tag-inferred">추론</span></h2>
+  <ol>{% for r in reasons %}<li>{{ r }}</li>{% endfor %}</ol>
+</section>
+
+<section>
+  <h2>발동한 알림 규칙 <span class="tag tag-observed">관찰</span> <span class="count">{{ info.rules|length }}개</span></h2>
+  {% if info.rules %}
+  <table>
+    <thead><tr><th>심각도</th><th>SID</th><th>메시지</th><th>분류</th><th class="num">횟수</th><th>최초 (UTC)</th><th>마지막 (UTC)</th></tr></thead>
+    <tbody>
+    {% for r in info.rules %}
+      <tr>
+        <td><span class="sev sev-{{ r.severity }}">{{ r.severity }}</span></td>
+        <td class="mono">{{ r.sid }}</td><td>{{ r.msg }}</td><td>{{ r.category }}</td>
+        <td class="num">{{ r.count }}</td>
+        <td class="mono">{{ r.first[11:23] }}</td><td class="mono">{{ r.last[11:23] }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p>이 인시던트에는 Suricata 알림이 없습니다 (위협 정보 일치만으로 생성).</p>{% endif %}
+</section>
+
+<section>
+  <h2>위협 정보 일치 <span class="tag tag-inferred">추론</span> <span class="count">{{ matches|length }}개 지표</span></h2>
+  {% if matches %}
+  <table>
+    <thead><tr><th>지표</th><th>종류</th><th>출처</th><th class="num">일치 횟수</th><th>일치한 필드</th><th>설명</th></tr></thead>
+    <tbody>
+    {% for m in matches %}
+      <tr><td class="mono">{{ m.indicator }}</td><td>{{ m.type }}</td><td>{{ m.source }}</td><td class="num">{{ m.count }}</td><td class="mono">{{ m.fields|join(", ") }}</td><td>{{ m.description }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p>일치한 지표가 없습니다.</p>{% endif %}
+</section>
+
+<section>
+  <h2>관찰된 이벤트 <span class="tag tag-observed">관찰</span> <span class="count">{{ events|length }}건 · 줄을 누르면 세부 필드가 펼쳐집니다</span></h2>
+  <div class="events">
+  {% for e in events %}
+    <details>
+      <summary>
+        <span class="mono t">{{ e.row.observed_at[11:23] }}</span>
+        <span class="kind kind-{{ e.row.kind }}">{{ e.row.kind }}</span>
+        <span class="mono">{{ e.row.src_ip }} → {{ e.row.dest_ip }}</span>
+        <span class="grow">{{ e.summary }}</span>
+        <span class="mono muted">eve.json 줄 {{ e.row.raw_line_no }}</span>
+      </summary>
+      <dl class="fields">
+        {% for label, value in e.fields %}<dt>{{ label }}</dt><dd class="mono">{{ value }}</dd>{% endfor %}
+      </dl>
+    </details>
+  {% endfor %}
+  </div>
+</section>
+{% endblock %}

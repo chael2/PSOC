@@ -12,7 +12,7 @@ def safe(value, limit: int = 120) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def _sorted(incidents):
+def sorted_incidents(incidents):
     return sorted(incidents, key=lambda i: (-SEVERITY_ORDER.index(i["severity"]), i["start_at"]))
 
 
@@ -33,7 +33,7 @@ def render_list(incidents) -> str:
         f"{'ID':<17}{'심각도':<9}{'client_ip':<16}{'시작(UTC)':<21}"
         f"{'이벤트':>5}{'알림':>5}{'TI':>4}  제목",
     ]
-    for i in _sorted(incidents):
+    for i in sorted_incidents(incidents):
         lines.append(
             f"{i['incident_id']:<17}{i['severity']:<9}{i['client_ip']:<16}"
             f"{i['start_at'][:19]:<21}{i['event_count']:>5}{i['alert_count']:>5}"
