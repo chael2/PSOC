@@ -1,0 +1,5 @@
+type,value,source,description
+domain,malicious.example,psoc-demo,합성 C2 도메인 (RFC 2606 예약 이름)
+ip,203.0.113.66,psoc-demo,합성 C2 주소 (RFC 5737 문서용 대역)
+domain,unused-indicator.example,psoc-demo,시나리오에 나오지 않는 지표 (오탐 방지 확인용)
+ip,192.0.2.99,psoc-demo,시나리오에 나오지 않는 지표 (오탐 방지 확인용)

@@ -92,3 +92,12 @@ class NormalizedEvent(_Strict):
         if v.tzinfo is None:
             raise ValueError("시간대 없는 시각은 허용하지 않는다")
         return v.astimezone(UTC)
+
+
+class TIEntry(_Strict):
+    """로컬 위협 정보 한 줄 (IP 또는 도메인)."""
+
+    type: Literal["ip", "domain"]
+    value: str
+    source: str
+    description: str = ""

@@ -53,6 +53,7 @@ services:
     entrypoint: ["python", "-m", "psoc"]
     volumes:
       - ./data:/data
+      - ./demo:/demo:ro
     network_mode: none
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

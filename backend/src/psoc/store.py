@@ -59,6 +59,41 @@ CREATE TABLE IF NOT EXISTS events (
     ingest_id       INTEGER REFERENCES ingests(ingest_id)
 );
 
+-- 아래 세 테이블은 상관 분석의 "추론 결과"다. 관찰 데이터(events)로 다시 만들 수 있다.
+CREATE TABLE IF NOT EXISTS incidents (
+    incident_id     TEXT PRIMARY KEY,
+    client_ip       TEXT NOT NULL,
+    start_at        TEXT NOT NULL,
+    end_at          TEXT NOT NULL,
+    severity        TEXT NOT NULL,
+    title           TEXT NOT NULL,
+    rule            TEXT NOT NULL,
+    window_seconds  INTEGER NOT NULL,
+    event_count     INTEGER NOT NULL,
+    alert_count     INTEGER NOT NULL,
+    ti_match_count  INTEGER NOT NULL,
+    reasons         TEXT NOT NULL,
+    created_at      TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS incident_events (
+    incident_id TEXT NOT NULL REFERENCES incidents(incident_id) ON DELETE CASCADE,
+    event_id    TEXT NOT NULL REFERENCES events(event_id),
+    PRIMARY KEY (incident_id, event_id)
+);
+
+CREATE TABLE IF NOT EXISTS ti_matches (
+    match_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    incident_id    TEXT NOT NULL REFERENCES incidents(incident_id) ON DELETE CASCADE,
+    event_id       TEXT NOT NULL REFERENCES events(event_id),
+    field          TEXT NOT NULL,
+    value          TEXT NOT NULL,
+    indicator_type TEXT NOT NULL,
+    indicator      TEXT NOT NULL,
+    source         TEXT NOT NULL,
+    description    TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_events_client_time ON events(client_ip, observed_at);
 """
 
@@ -161,3 +196,74 @@ class Store:
 
     def count_events(self) -> int:
         return int(self.conn.execute("SELECT COUNT(*) FROM events").fetchone()[0])
+
+    # --- 상관 분석 ---------------------------------------------------------
+
+    def events_for_correlation(self) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM events ORDER BY client_ip, observed_at, raw_line_no"
+        ).fetchall()
+
+    def replace_incidents(self, incidents: list[dict]) -> None:
+        """파생 데이터(인시던트)를 통째로 다시 쓴다. 한 트랜잭션이라 중간 상태가 보이지 않는다."""
+        now = utc_iso(datetime.now(UTC))
+        with self.conn:
+            self.conn.execute("DELETE FROM ti_matches")
+            self.conn.execute("DELETE FROM incident_events")
+            self.conn.execute("DELETE FROM incidents")
+            for inc in incidents:
+                self.conn.execute(
+                    "INSERT INTO incidents (incident_id, client_ip, start_at, end_at, severity,"
+                    " title, rule, window_seconds, event_count, alert_count, ti_match_count,"
+                    " reasons, created_at) VALUES (:incident_id, :client_ip, :start_at, :end_at,"
+                    " :severity, :title, :rule, :window_seconds, :event_count, :alert_count,"
+                    " :ti_match_count, :reasons, :created_at)",
+                    {
+                        **inc["row"],
+                        "reasons": json.dumps(inc["reasons"], ensure_ascii=False),
+                        "created_at": now,
+                    },
+                )
+                self.conn.executemany(
+                    "INSERT INTO incident_events (incident_id, event_id) VALUES (?, ?)",
+                    [(inc["row"]["incident_id"], eid) for eid in inc["event_ids"]],
+                )
+                self.conn.executemany(
+                    "INSERT INTO ti_matches (incident_id, event_id, field, value, indicator_type,"
+                    " indicator, source, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        (
+                            inc["row"]["incident_id"],
+                            m["event_id"],
+                            m["field"],
+                            m["value"],
+                            m["indicator_type"],
+                            m["indicator"],
+                            m["source"],
+                            m["description"],
+                        )
+                        for m in inc["matches"]
+                    ],
+                )
+
+    def list_incidents(self) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM incidents ORDER BY start_at, incident_id"
+        ).fetchall()
+
+    def get_incident(self, incident_id: str) -> sqlite3.Row | None:
+        return self.conn.execute(
+            "SELECT * FROM incidents WHERE incident_id = ?", (incident_id,)
+        ).fetchone()
+
+    def incident_events(self, incident_id: str) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT e.* FROM events e JOIN incident_events ie ON ie.event_id = e.event_id"
+            " WHERE ie.incident_id = ? ORDER BY e.observed_at, e.raw_line_no",
+            (incident_id,),
+        ).fetchall()
+
+    def incident_matches(self, incident_id: str) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM ti_matches WHERE incident_id = ? ORDER BY match_id", (incident_id,)
+        ).fetchall()
