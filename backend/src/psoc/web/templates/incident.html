@@ -6,7 +6,7 @@
 
 <section class="cards">
   <div class="card"><div class="k">client_ip</div><div class="v mono">{{ inc.client_ip }}</div></div>
-  <div class="card"><div class="k">지속 시간</div><div class="v">{{ duration }}</div><div class="s mono">{{ inc.start_at[:19] }} ~ {{ inc.end_at[11:19] }} UTC</div></div>
+  <div class="card"><div class="k">지속 시간</div><div class="v">{{ duration }}</div><div class="s mono"><span class="nw">{{ inc.start_at[:10] }} {{ inc.start_at[11:19] }}</span> ~ <span class="nw">{{ inc.end_at[11:19] }} UTC</span></div></div>
   <div class="card"><div class="k">이벤트</div><div class="v">{{ inc.event_count }}건</div>
     <div class="s">{% for k, n in info.kinds.items() %}{{ k }} {{ n }}{% if not loop.last %} · {% endif %}{% endfor %}</div></div>
   <div class="card"><div class="k">알림 / 위협 정보 일치</div><div class="v">{{ inc.alert_count }} / {{ inc.ti_match_count }}</div></div>

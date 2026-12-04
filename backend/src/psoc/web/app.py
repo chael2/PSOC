@@ -99,7 +99,9 @@ def create_app(db_path: str | Path, allowed_hosts: list[str] | None = None) -> F
     @app.get("/incidents")
     def incidents(request: Request, store: StoreDep, severity: str | None = None):
         all_rows = sorted_incidents(store.list_incidents())
-        counts = {s: sum(1 for i in all_rows if i["severity"] == s) for s in SEVERITY_ORDER}
+        counts = {
+            s: sum(1 for i in all_rows if i["severity"] == s) for s in reversed(SEVERITY_ORDER)
+        }  # 높은 심각도부터
         active = severity if severity in SEVERITY_ORDER else None  # 알 수 없는 값은 무시한다
         items = []
         for i in all_rows:

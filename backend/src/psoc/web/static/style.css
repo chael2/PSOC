@@ -28,7 +28,7 @@ th { color:var(--muted); font-weight:600; font-size:12px; text-transform:upperca
 .card.wide { grid-column:1 / -1; }
 .card .k { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
 .card .v { font-size:20px; font-weight:700; margin-top:2px; }
-.card .s { color:var(--muted); font-size:12.5px; margin-top:2px; word-break:break-all; }
+.card .s { color:var(--muted); font-size:12.5px; margin-top:2px; overflow-wrap:anywhere; }
 .events details { background:var(--panel); border:1px solid var(--line); border-bottom:none; }
 .events details:last-child { border-bottom:1px solid var(--line); }
 .events summary { display:flex; gap:12px; align-items:baseline; padding:8px 10px; cursor:pointer; flex-wrap:wrap; }
@@ -39,3 +39,4 @@ th { color:var(--muted); font-weight:600; font-size:12px; text-transform:upperca
 .kind-alert { background:#3b1a1a; color:#ff8787; } .kind-dns { background:#14304a; color:#74c0fc; } .kind-http { background:#2a2147; color:#b197fc; }
 .fields { display:grid; grid-template-columns:190px 1fr; gap:3px 14px; margin:0; padding:10px 14px 12px 24px; border-top:1px solid var(--line); background:#131920; }
 .fields dt { color:var(--muted); } .fields dd { margin:0; }
+.nw { white-space:nowrap; }

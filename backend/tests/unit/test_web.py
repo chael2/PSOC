@@ -153,3 +153,8 @@ def test_list_shows_rules_targets_and_filter(client):
 def test_unknown_severity_filter_is_ignored(client):
     body = client.get("/incidents?severity=<script>").text
     assert "<script>" not in body and "전체 2건" in body and "10.10.0.15" in body
+
+
+def test_filter_chips_are_ordered_by_severity_desc(client):
+    body = client.get("/incidents").text
+    assert body.index("severity=critical") < body.index("severity=high")
