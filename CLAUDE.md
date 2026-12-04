@@ -66,6 +66,7 @@ Provide a reuse assessment before implementation.
 ### 7.1 Phase 0 (설계 승인 완료, 2026-11-17)
 아래 규칙은 Phase 0 동안 적용했다. Phase 1 세부 계획이 승인되기 전까지는
 이 규칙이 계속 적용된다 (§7.2는 그 승인 뒤에 효력이 생긴다).
+예외: §7.3 MVP 범위 안의 작업에는 §7.3이 우선한다.
 - Start with Phase 0: repository analysis and architecture planning.
 - Do not implement application features during Phase 0.
 - Do not install packages or modify host configuration.
@@ -76,6 +77,7 @@ Provide a reuse assessment before implementation.
 ### 7.2 Phase 1 이후 실행 범위
 상태: P1-Q6·P1-Q7 대화상 결정(2026-11-17)을 반영한 규칙이다.
 Phase 1 세부 계획(`docs/design/phase1-plan.md`)이 승인되어야 효력이 생긴다.
+단, MVP 작업(§7.3)에는 2026-12-04부터 이 절의 규칙을 적용한다.
 
 - 실행 승인은 P1-Q7 위험도 기반 정책을 따른다.
   작업별 위험도 매핑은 `docs/design/phase1-plan.md` §1.1에 둔다.
@@ -101,6 +103,21 @@ Phase 1 세부 계획(`docs/design/phase1-plan.md`)이 승인되어야 효력이
   소유자 승인 후에만 한다. 로컬 commit(중간)과 원격 push(높음)는 위험도가
   다르다. Git·비밀 파일 작업의 위험도는 `docs/design/phase1-plan.md` §1.1을 따른다.
 - 비밀 파일을 Git 추적 대상에 넣지 않는다 (§4).
+
+### 7.3 MVP 수직 슬라이스 (승인 2026-12-04, ADR-0026)
+Phase 1(1a~1g)보다 먼저 MVP를 만든다. 계획은 `docs/design/mvp-plan.md`에 둔다.
+Phase 1 계획은 폐기하지 않고 MVP 뒤로 보류한다.
+
+- MVP 작업은 Phase 1 계획 승인 여부와 관계없이 `mvp-plan.md` 범위 안에서 진행한다.
+  §7.1의 Phase 0 제약은 이 범위 안에서 풀린다.
+- 실행 승인은 §7.2의 위험도 정책과 고정 규칙을 그대로 따른다.
+  단계 단위는 1a~1g 대신 M0~M6이다. 작업별 위험도는 `mvp-plan.md` §7에 둔다.
+- 커밋 메시지, 코드, README 어디에도 AI 관련 표시(Co-Authored-By 등)를 넣지 않는다.
+- 커밋과 push는 소유자가 확인한 뒤에만 한다.
+- 각 단계(M0~M6)가 끝나면 무엇을 만들었고 어떻게 확인했는지 짧게 보고한다.
+- 확인하지 않은 수치·기능은 README에 쓰지 않는다. 안 된 것은 "계획"으로 적는다.
+- 샘플 트래픽은 직접 생성한 합성 pcap만 쓴다. 주소는 RFC 1918·RFC 5737,
+  도메인은 RFC 2606 예약 이름만 쓴다.
 
 ## Language Policy
 PSOC 프로젝트와 관련된 모든 소통은 한국어를 기본으로 한다.
