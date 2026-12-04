@@ -1,6 +1,6 @@
 # PSOC REST API 명세 (v1, 제안)
 
-상태: Phase 0 제안, 개정 3 (한국어판, 2026-11-17). 아직 승인되지 않았다. 최종 기준은 FastAPI가 생성하는 OpenAPI 문서이며, 이 파일은 의도한 계약(contract)을 정의한다.
+상태: Phase 0 제안, 개정 3 (한국어판, 2026-11-17), §2.1은 개정 3.1 (T01 후속). 아직 승인되지 않았다. 최종 기준은 FastAPI가 생성하는 OpenAPI 문서이며, 이 파일은 의도한 계약(contract)을 정의한다.
 
 태그: **[V]** 검증됨 · **[R]** 권고 · **[Q]** 미해결 질문
 
@@ -25,9 +25,17 @@
 | 메서드 | 경로 | 역할 | 설명 |
 |---|---|---|---|
 | GET | `/healthz` | 없음 | 생존 확인 (프로세스 동작 여부) |
-| GET | `/readyz` | 없음 | 준비 상태 (DB, Redis 연결). 버전이나 세부 정보는 노출하지 않음. |
-| GET | `/api/v1/system/status` | viewer | 스트림 지연, DLQ 건수, 소스·에이전트 상태 요약, SOAR 모드 |
+| GET | `/readyz` | 없음 | 준비 상태. 필수 의존성에 연결할 수 있으면 200, 아니면 세부 정보 없이 503. 버전이나 세부 정보는 노출하지 않음. 필수 의존성은 아래 표를 따른다. |
+| GET | `/api/v1/system/status` | viewer | 소스·에이전트 상태 요약, SOAR 모드. 스트림 지연·DLQ 건수는 Redis Streams를 도입하는 2d부터 포함한다. |
 | GET/PATCH | `/api/v1/settings` | admin 🅐 | 플랫폼 설정 (`soar.execution_mode`, 보존 기간 등) |
+
+`/readyz` 필수 의존성 (개정 3.1, 2026-11-17, Redis 결정 B·ADR-0025 반영):
+
+| 시점 | 필수 의존성 | 비고 |
+|---|---|---|
+| Phase 1 (1g) | PostgreSQL | phase1-plan §1g `api/health.py`와 같다. Redis는 Phase 1 스택에 없으므로 확인하지 않는다. |
+| Phase 2c | PostgreSQL | 수집은 `raw_batches` 커밋으로 끝나고 Redis에 의존하지 않는다. 원본 저장소를 PostgreSQL 밖에 두기로 하면 그 쓰기 가능 여부를 추가할지 2c에서 정한다 [Q]. |
+| Phase 2d 이후 | PostgreSQL. Redis를 포함할지는 미결정 [Q] | Redis는 신호 계층이라 Redis가 멈춰도 수집 요청은 성공하고 대조 작업이 나중에 따라잡는다. 그래서 Redis 장애로 API 전체를 "준비 안 됨"으로 만들지, `system/status`의 지연 지표로만 드러낼지 2d 설계에서 정한다. |
 
 ### 2.2 인증·계정
 

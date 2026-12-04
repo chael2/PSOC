@@ -2,7 +2,9 @@
 
 상태: Phase 0 제안, 개정 3 (한국어판, 2026-11-17). 개정 2에서 소유자의 프로젝트 배경 설명을 반영했다(다중 환경, 엔드포인트 모니터링, Zeek, Sigma, capa, CAPE, ATT&CK). 아직 승인되지 않았다. 결정은 승인을 받고 `docs/adr/`에 ADR로 기록된 뒤에야 확정된다.
 
-태그: **[F]** `psoc/CLAUDE.md` 또는 소유자 지시로 고정 · **[V]** 검증된 사실 · **[R]** 권고 · **[A]** 가정(검증 필요) · **[Q]** 미해결 질문 (ID는 `../PHASE0-REPORT.md` 참조)
+승인 범위 (2026-11-17): Phase 0 승인 결과(`../PHASE0-REPORT.md` §9)에 따라 ADR-0015, 0016, 0017, 0019와 레거시 재사용 방향, 로드맵 순서는 승인되었다. 이 문서의 나머지 결정은 ADR 승인(Phase 1b) 전까지 제안 상태다. 개정 3.1 (2026-11-17)에서 T01 환경 점검 결과와 Phase 1 대화상 결정(P1-Q1~Q7, Redis 결정 B)을 반영했다.
+
+태그: **[F]** `psoc/CLAUDE.md` 또는 소유자 지시로 고정 · **[V]** 검증된 사실 · **[T01]** 2026-11-17 데스크톱 WSL 환경 점검에서 확인 · **[R]** 권고 · **[A]** 가정(검증 필요) · **[Q]** 미해결 질문 (ID는 `../PHASE0-REPORT.md` 참조)
 
 ---
 
@@ -29,16 +31,23 @@
 ### 2.1 보유 환경 (소유자 제공 [F])
 Windows 11 · WSL2 Ubuntu · RAM 32 GB · SSD 1 TB 이상 · Docker Desktop · VMware Workstation · VirtualBox · VS Code · Claude Code CLI
 
+**실측 [T01]:**
+- Windows 11 Home, RAM 31.9 GB, 논리 CPU 12개.
+- WSL2: Ubuntu 22.04 (`Ubuntu-22.04`), Python 3.10.12. 같은 WSL2 VM에 `kali-linux`, `docker-desktop` 배포판도 있다.
+- WSL2 VM 메모리 약 15 GiB, swap 4 GiB, 디스크 여유 약 949 GB. `%UserProfile%\.wslconfig` 파일은 없다. **[A]** 15 GiB는 WSL 기본 한도(호스트 RAM의 약 50%)가 적용된 값으로 본다.
+- Docker Desktop 4.99.0 (Engine 29.9.3, Compose 5.7.0, WSL2 백엔드). WSL Integration 대상은 `Ubuntu-22.04` 하나다 (`kali-linux`는 2026-11-17에 해제). Docker Desktop `AutoStart`는 꺼져 있다.
+- WSL 안에는 Docker CE 패키지도 설치되어 있지만 실행되지 않는다. PSOC 엔진은 Docker Desktop이다 (ADR-0024 제안, 위협 모델 TB-15).
+
 ### 2.2 PSOC 구성 요소 배치 [R]
 
 | 환경 | 실행 요소 | 비고 |
 |---|---|---|
 | **Windows 11 호스트** | 브라우저(PSOC UI) · Sysmon (소유자가 관리자 권한으로 설치) · **PSOC Windows 에이전트**(Go, 나중에)가 Sysmon과 Event Log를 읽음 | 에이전트는 **읽기 전용**으로 시작한다. 대응 기능은 별도 승인을 받은 뒤 후반 Phase에서만 추가한다 (§6, 위협 모델). |
-| **WSL2 Ubuntu + Docker Desktop** | **PSOC 코어**: `api`, `ingest-api`, 워커, PostgreSQL, Redis, 프런트엔드. 나중에 OpenSearch, MinIO. · 선택: 검증 실습 환경(레거시 이식) · 개발 도구 | 코어는 Docker Desktop(WSL2 백엔드)에서 실행한다. |
+| **WSL2 Ubuntu + Docker Desktop** | **PSOC 코어**: `api`, `ingest-api`, 워커, PostgreSQL, Redis(Phase 2d부터), 프런트엔드. 나중에 OpenSearch, MinIO. · 선택: 검증 실습 환경(레거시 이식) · 개발 도구 | 코어는 Docker Desktop(WSL2 백엔드) 엔진 하나에서만 실행한다. WSL 내부 Docker CE 엔진은 쓰지 않는다 (ADR-0024 제안). |
 | **Linux Security VM** (VMware) | Suricata, Zeek, 로컬 pcap 링 버퍼, **PSOC 센서 전송기(shipper)** | EVE와 Zeek JSON을 TLS로 PSOC에 보낸다. pcap은 VM에 남기고 위치만 참조한다. |
 | **CAPE 샌드박스** (격리된 VM 환경) | CAPE 호스트와 일회용 분석 게스트 | PSOC는 전용 관리 네트워크의 CAPE REST API로**만** 접근한다. 게스트는 LAN, 호스트, 인터넷으로 가는 경로가 없다. |
 
-**[R] 코어를 Security VM이 아니라 Docker Desktop에 두는 이유:** 개발 환경과 실행 환경이 같아지고(Compose 파일 하나), 센서 VM은 작고 교체하기 쉽게 유지되며, 탐지 데이터가 적대적 트래픽을 직접 다루는 장비와 분리된다. 대가도 있다. 코어는 Windows가 켜져 있을 때만 동작하고, Security VM이 VMware host-only 네트워크를 거쳐 코어에 접근해야 한다(§2.4).
+**[R] 코어를 Security VM이 아니라 Docker Desktop에 두는 이유:** 개발 환경과 실행 환경이 같아지고(Compose 파일 하나), 센서 VM은 작고 교체하기 쉽게 유지되며, 탐지 데이터가 적대적 트래픽을 직접 다루는 장비와 분리된다. 대가도 있다. 코어는 Windows가 켜져 있고 **Docker Desktop이 실행 중일 때만** 동작하며 (`AutoStart`가 꺼져 있다 [T01]), Security VM이 VMware host-only 네트워크를 거쳐 코어에 접근해야 한다(§2.4).
 
 ### 2.3 네트워크 가시성: 가장 큰 미해결 제약
 
@@ -101,6 +110,8 @@ Windows 호스트
 
 또한 소유자가 `.wslconfig`에 메모리·CPU 상한을 설정해야 한다. 이는 호스트 설정 변경이므로 승인이 필요하다 [F].
 
+**[T01] 현재 상태:** `.wslconfig`가 없어 WSL2 VM 메모리는 약 15 GiB다. WSL2 쪽 요소(코어, 검증 실습 환경, OpenSearch)와 Docker Desktop 엔진은 이 한도 하나를 같이 쓴다. VMware VM(Security VM, CAPE)은 이 한도 밖에서 Windows 메모리를 쓴다. Phase 1(PostgreSQL + `ui-api`)에는 충분하다고 평가한다. Phase 2 이후 고부하 작업 전에 사전 검증 F3에서 다시 측정한다.
+
 ### 2.6 CAPE를 위한 가상화 제약 [A, 매우 중요, 반드시 검증]
 WSL2와 Docker Desktop은 Windows 하이퍼바이저 플랫폼(Hyper-V)이 필요하다. Hyper-V가 켜져 있으면 VMware Workstation은 Hyper-V 위에서 동작한다. **[A]** 이 모드에서 VMware는 일반적으로 게스트에 VT-x/AMD-V를 노출하는 중첩 가상화를 **지원하지 않는다**. CAPE의 권장 구성은 Linux 호스트가 **KVM** 게스트를 실행하는 방식이라서, CAPE 호스트 자체가 VM이면 중첩 가상화가 필요하다.
 
@@ -148,6 +159,7 @@ WSL2와 Docker Desktop은 Windows 하이퍼바이저 플랫폼(Hyper-V)이 필�
                             ▼
   ingest-api ──▶ 원본 저장소 (변경 불가, 해시 배치) ──▶ psoc.events.raw
                                                               │
+  (2c: 원본 배치와 raw_batches를 PostgreSQL에 기록. 2d부터: Redis Streams 신호, ADR-0025)
                               worker:normalize ──▶ Common Event v1 ──▶ PostgreSQL events (나중에 OpenSearch)
                                                               │
                                                 psoc.events.normalized
@@ -175,9 +187,9 @@ WSL2와 Docker Desktop은 Windows 하이퍼바이저 플랫폼(Hyper-V)이 필�
 | 구성 요소 | 기술 | 도입 Phase (로드맵) |
 |---|---|---|
 | `ui-api`, `ingest-api` | FastAPI, Pydantic v2, SQLAlchemy 2, Alembic [F] | 1 / 2 |
-| 워커 | Python, Redis Streams 소비자(consumer) | 2 이후 |
-| PostgreSQL | 16.x [A: Phase 1에서 고정] | 1 |
-| Redis | 7.x, Streams, AOF, ACL 사용자 | 1 |
+| 워커 | Python, Redis Streams 소비자(consumer) | 2d 이후 |
+| PostgreSQL | 16.x [A: Phase 1에서 고정]. 수집 정합성의 기준 (ADR-0025) | 1 |
+| Redis | 7.x, Streams, AOF, ACL 사용자. 신호 전달 계층 (ADR-0025) | 2d (P1-Q2, Redis 결정 B) |
 | 프런트엔드 | React + TypeScript + Tailwind CSS [F], Vite [R] | 4 |
 | 센서 전송기 | Python (커넥터 코드 재사용). 나중에 Go 에이전트로 대체 가능. | 2 |
 | Security VM | Ubuntu LTS [A], Suricata (레거시와 같은 8.0.x [V]), Zeek [A: 버전 미정] | 5 |
@@ -193,7 +205,7 @@ WSL2와 Docker Desktop은 Windows 하이퍼바이저 플랫폼(Hyper-V)이 필�
 ### 6.1 네트워크 경보 (Suricata/Zeek)
 1. Security VM에서 Suricata나 Zeek가 JSON을 기록한다. 전송기가 저장된 오프셋(offset)부터 파일을 따라 읽는다(tail).
 2. 전송기가 소스 전용 토큰과 `Idempotency-Key`를 붙여 NDJSON 배치를 `ingest-api`로 POST한다.
-3. `ingest-api`는 원본 배치를 원본 저장소에 먼저 기록하고(줄 단위·배치 단위 sha256), 그다음 `raw_ref`를 담아 `psoc.events.raw`에 발행한다. 그 뒤에야 202를 응답한다.
+3. `ingest-api`는 원본 배치를 원본 저장소에 먼저 기록하고(줄 단위·배치 단위 sha256), PostgreSQL `raw_batches`에 배치 레코드를 커밋한 뒤 202를 응답한다 (2c, Redis 의존 없음). 2d부터는 커밋 뒤 `raw_ref`를 담은 신호를 `psoc.events.raw`에 발행한다. 신호가 유실되어도 `raw_batches` 기준 대조 작업이 미처리 배치를 다시 찾아낸다 (ADR-0025).
 4. `worker:normalize` → Common Event v1 → `events` 테이블 (fingerprint 기준 멱등(idempotent) 저장).
 5. `worker:detect`: Suricata 경보 → 경보(`observed`). Zeek `notice` → 경보(`observed`). 상관분석 룰 → 경보(`inferred`).
 6. Suricata pcap-log는 VM에 그대로 둔다. PSOC는 **pcap 참조**(센서, 파일, 시간 범위)만 기록하므로, 분석가는 어떤 pcap이 해당 경보 시점을 담고 있는지 알 수 있다. pcap 회수는 나중에 별도 기능으로 명시적으로 추가한다.
@@ -221,9 +233,9 @@ WSL2와 Docker Desktop은 Windows 하이퍼바이저 플랫폼(Hyper-V)이 필�
 | ADR | 결정 [R] | 기각한 대안 (이유) |
 |---|---|---|
 | 0001 | 모듈형 모놀리스, 이미지 하나, 역할별 프로세스 | 마이크로서비스 (부담 과다) [F] |
-| 0002 | 컨테이너는 Python 3.12. 호스트 Python 3.10.12 [V]는 도구용으로만 사용. | 3.10 (타입 기능이 오래됨) |
+| 0002 | 컨테이너는 Python 3.12. 호스트 Python 3.10.12 [V]는 표준 라이브러리만 쓰는 보조 스크립트(예: 비밀 파일 생성)에만 사용. 호스트 pip는 없으며 [T01] 설치하지 않는다. | 3.10 (타입 기능이 오래됨), 호스트 3.12 설치 (호스트 변경) |
 | 0003 | PostgreSQL이 기준 저장소(system of record). 이벤트는 월 단위 파티션. OpenSearch는 데이터량이나 검색 요구가 정당화할 때만. | OpenSearch 우선 도입 (RAM, §2.5) |
-| 0004 | Redis Streams, 소비자 그룹(consumer group), 최소 1회 전달(at-least-once), 멱등 소비자, 스트림별 DLQ | Kafka·RabbitMQ (정당화되지 않음) [F] |
+| 0004 | Redis Streams, 소비자 그룹(consumer group), 최소 1회 전달(at-least-once), 멱등 소비자, 스트림별 DLQ. **Phase 2d에 도입**한다. 처리 여부의 기준은 Redis가 아니라 PostgreSQL이다 (0025). | Kafka·RabbitMQ (정당화되지 않음) [F] |
 | 0005 | 원본 증거는 발행 **전에** 저장. 모든 파생 레코드는 `raw_ref`를 가짐. | PostgreSQL 행에 원본 JSON 저장 |
 | 0006 | UUID 키와 수집 멱등성을 위한 결정적(deterministic) `fingerprint` | 자연 키(natural key) |
 | 0007 | 모든 곳에서 UTC: `timestamptz`, RFC 3339 `Z` 형식 [F] | — |
@@ -240,6 +252,20 @@ WSL2와 Docker Desktop은 Windows 하이퍼바이저 플랫폼(Hyper-V)이 필�
 | 0018 | ATT&CK: ATT&CK STIX 데이터를 버전별로 오프라인 가져와 참조 테이블에 저장. 매핑은 출처와 함께 `inferred`로 기록. | ATT&CK API 실시간 호출 |
 | 0019 | Windows 에이전트는 읽기 전용부터. 대응은 **서명된 pull 태스크**, 에이전트 측 허용 목록, 데드맨 스위치로. | push 명령, 범용 "명령 실행" 기능 |
 | 0020 | pcap은 센서에 둔다. PSOC는 pcap *참조*를 저장. 복사는 인시던트 단위로 명시적으로. | 모든 pcap 전송 (디스크, 개인정보) |
+| 0021 | 동기 SQLAlchemy 2 + psycopg 3 (P1-Q5) | async SQLAlchemy (1인 규모에서 이득 없음, 테스트·디버깅 복잡) |
+| 0022 | TLS는 Phase 2c(`ingest-api`)에 도입. Phase 1 `ui-api`는 127.0.0.1 HTTP만. 전제조건: TLS 없이 loopback 밖 바인딩 금지(설정 검증), 1f 전에 `Secure` 쿠키 동작 확인(UQ-05) (P1-Q1) | Phase 1 로컬 CA (Windows 인증서 저장소 변경 필요) |
+| 0023 | 컨테이너 전용 개발 환경: 의존성 설치·lock 생성·테스트는 컨테이너 안에서만. 호스트에는 설치하지 않는다 (P1-Q4) | 호스트 venv (호스트 3.10, 환경 오염) |
+| 0024 | Docker Desktop 단일 엔진. WSL 내부 Docker CE는 설치된 채 사용하지 않는다. Docker 명령 전에 엔진 이름 `docker-desktop` 확인. systemd는 켜지 않는다. 과거 데이터 `/var/lib/docker`는 보존. WSL Integration 대상은 `Ubuntu-22.04`만 (Q-19, T01) | WSL 내부 Engine 병행 (소켓 경합, 엔진 혼동), 즉시 패키지 제거 (파괴적, 레거시 데이터 손실 위험) |
+| 0025 | 수집 정합성의 기준은 PostgreSQL(`raw_batches`의 처리 위치)이다. Redis Streams는 "새 데이터가 왔다"는 신호 전달 계층이다. 2c는 Redis 없이 동작하고, 2d에서 신호와 DB 기준 대조 작업을 함께 도입한다 (P1-Q2, Redis 결정 B, 독립 리뷰 HI-02·AI-05) | Redis를 처리 기준으로 사용 (유실 구간), 2c에서 Redis 도입 (순서 의존) |
+
+**ADR 상태 구분 (2026-11-17).** 위 표는 결정 내용이고, 상태는 다음과 같다. `docs/adr/`에는 아직 ADR 파일이 없다. 파일은 Phase 1b에서 만든다.
+
+| 상태 | ADR |
+|---|---|
+| 승인됨 (PHASE0-REPORT §9.1, 전제조건·제한사항은 §11) | 0015, 0016, 0017, 0019 |
+| 결정 기록됨, ADR 승인 대기 (Phase 0 질문 답변) | 0002 (Q-9), 0024의 기본 방향 (Q-19) |
+| 대화상 결정, ADR 승인 대기 (Phase 1 질문, `../design/phase1-plan.md` §4) | 0021 (P1-Q5), 0022 (P1-Q1), 0023 (P1-Q4), 0025와 0004의 도입 시점 (P1-Q2, Redis 결정 B) |
+| 제안 | 나머지 전부, 0024의 세부 정책 |
 
 ---
 

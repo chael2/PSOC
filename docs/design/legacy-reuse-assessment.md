@@ -1,6 +1,6 @@
 # 레거시 재사용 평가: `legacy-suricata/` (secsim)
 
-상태: Phase 0 초안, 개정 3 (한국어판, 2026-11-17). 아직 승인되지 않았다.
+상태: Phase 0 초안, 개정 3 (한국어판, 2026-11-17). 아직 승인되지 않았다. 단, 레거시 재사용 *방향*은 Phase 0 승인 결과(`../PHASE0-REPORT.md` §9.1)에서 승인되었다. 개정 3.1 (2026-11-17): T01 환경 점검 결과를 §1과 §3.3에 반영했다.
 
 **범례.** 모든 진술에 태그를 붙였다.
 
@@ -12,6 +12,8 @@
 | **[R]** | PSOC에 대한 권고 |
 | **[A]** | 가정, 검증되지 않음 |
 | **[Q]** | 미해결 질문, `../PHASE0-REPORT.md` 참조 |
+| **[T01]** | 2026-11-17 데스크톱 WSL 환경 점검에서 읽기 전용으로 확인 |
+| **[소유자]** | 소유자가 보고한 사실. 재검증하지 않음 |
 
 방법: 레거시 트리의 모든 파일(69개, 약 520 KB)을 읽었다. 아무것도 실행하지 않았다. 레거시 테스트 묶음은 실행하지 **않았다**. 호스트에 pytest가 없고, 가상 환경도 없으며, 패키지 설치는 Phase 0 범위 밖이기 때문이다.
 
@@ -22,6 +24,12 @@
 - **[F]** 소유자에 따르면 원래 프로젝트 이름은 `security-automation`이다. `legacy-suricata/`의 읽기 전용 사본은 패키지와 CLI 이름으로 `secsim`을 쓴다. 둘은 같은 프로젝트다.
 - **[F]** 소유자의 방향: 레거시 Suricata 기반 탐지·대응 시스템은 **PSOC 네트워크 보안과 SOAR 기능의 기반**이지만, 단순히 합쳐서는 안 된다. 아래 판정은 이 방향을 따른다. 안전 불변 조건과 Suricata 파이프라인은 가져가고, 파일 기반 CLI 아키텍처는 가져가지 않는다.
 - **[L]** 레거시 개발 로그에는 **WSL 안에 Docker Engine**(Docker 29.9.3)을 설치했다고 적혀 있다. 소유자의 현재 환경 목록에는 **Docker Desktop**이 있다. 둘을 함께 쓰면 충돌할 수 있다(Docker context, 포트 점유). 사전 검증 F6 항목이다.
+- **[T01] F6 확인 결과 (2026-11-17):**
+  - Docker Desktop과 Docker CE는 서로 다른 엔진이다. Docker Desktop은 Windows 쪽 `docker-desktop` WSL 배포판에서 엔진을 돌리고, WSL Integration으로 Ubuntu에 소켓 프록시를 제공한다. Docker CE는 Ubuntu 안에 직접 설치된 `dockerd`다.
+  - 현재 실제로 쓰이는 엔진은 Docker Desktop(엔진 이름 `docker-desktop`)이다. Ubuntu의 Docker CE 패키지는 설치되어 있지만, systemd가 PID 1이 아니라서 `dockerd`는 실행되지 않는다.
+  - 따라서 지금은 두 엔진이 동시에 동작하는 충돌이 없다. 다만 systemd를 켜면 `docker.service`(enabled)가 시작되어 소켓을 두고 경합할 수 있다 [A].
+- **[소유자]** 과거 내부 Engine 데이터 `/var/lib/docker`는 약 2.4 GB다. 볼륨 `secsim-lab_dvwa_db`와 해시 이름 볼륨 3개, 이미지 메타데이터 디렉터리가 있다. 이 데이터는 **보존**하며 삭제하거나 정리하지 않는다. 볼륨 데이터와 이미지 레이어의 무결성은 **확인하지 않았다**.
+- **[T01]** 레거시 실습 환경은 WSL 내부 Engine에 꼭 의존하지 않는다. `docs/LAB.md`의 전제 조건은 "Docker Engine with the Compose plugin"뿐이고, `scripts/lab_check.sh`는 `docker compose`만 호출한다. **[A]** 그러므로 Docker Desktop에서 다시 구축할 수 있을 것으로 본다. 다만 기존 데이터(이미지, `dvwa_db` 볼륨)를 Docker Desktop 쪽으로 완전히 복구할 수 있는지는 검증하지 않았다.
 - **[V]** 프로젝트명은 "secsim", 즉 *Security Scenario-Based Vulnerability Assessment, Attack Detection & Incident Response Simulator*다 (`README.md`, `CLAUDE.md`). 1인 개발, 실습 환경 전용 도구다. 격리된 Docker 네트워크에서 DVWA를 대상으로 YAML 시나리오를 실행하고, Suricata가 트래픽을 관찰하며, 경보를 기대 라벨과 비교해 점수(TP/FP/FN)를 매기고, dry-run 대응 결정을 만들고, Markdown/JSON 보고서와 정적 HTML 대시보드를 생성한다.
 - **[V]** **탐지 검증 / 퍼플팀(purple-team) 도구**이지 SOC 플랫폼이 아니다. 영속 저장소(`runs/` 아래 파일뿐), 서비스 프로세스, 인증, 다중 소스 수집, 인시던트 생명주기가 없다.
 - **[V]** 기술 스택: Python만 쓴다. 런타임 의존성은 `PyYAML==6.0.3`과 `requests==2.32.3`, 개발 의존성은 `pytest==9.2.0`이다 (`requirements*.txt`). 패키지를 설치하지 않고 `src/`에서 바로 실행한다 (`pyproject.toml`에는 pytest 설정만 있다).
@@ -150,6 +158,7 @@ legacy-suricata/
 - `attacker` 172.28.0.10 (비 root, UID/GID는 `.env`에서), `dvwa` 172.28.0.20 (다이제스트로 고정), `db` 172.28.0.30 (MariaDB 10.11.19), dvwa 네트워크 네임스페이스의 `suricata`.
 - 비밀 값은 `lab/.env`에서 온다. `${VAR:?}`를 써서 값이 없으면 compose가 바로 실패한다.
 - 마운트: `src/`, `scenarios/`, `tests/`는 읽기 전용, `runs/`는 쓰기 가능. 이미지 진입점이 `/etc/suricata`에 `chown`을 하기 때문에 Suricata 설정은 `/lab/` 아래에 읽기 전용으로 마운트한다.
+- **[T01]** 저장 위치: 실습 산출물 `runs/`와 Suricata 출력 `lab/data/suricata`는 bind mount라서 엔진과 관계없이 `legacy-suricata/` 디렉터리 안에 있다. 반면 이미지(MariaDB, Suricata, attacker 빌드)와 named volume `dvwa_db`(실제 이름 `secsim-lab_dvwa_db` [소유자])는 과거 WSL 내부 Engine의 `/var/lib/docker`에만 있고, Docker Desktop 엔진에는 없다. Phase 5에서 이식할 때는 Docker Desktop에서 다시 빌드하는 것을 기본으로 한다 [R]. 기존 데이터의 복구 가능성은 검증하지 않았다.
 
 **[R]** 이 실습 환경은 **선택적인 별도 Compose 프로젝트**(`psoc/lab/`)로, 문서화와 함께 이식한다. PSOC 코어 스택은 `lab_net`을 공유하지 않는다. PSOC로 넘어오는 것은 센서 출력(EVE 파일)뿐이며, 읽기 전용 볼륨을 통한다. **[Q]** Q-8.
 

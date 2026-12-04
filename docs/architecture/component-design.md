@@ -38,7 +38,8 @@
 ### 5.1 `ingest-api` (별도 리스너, ADR-0015)
 - `POST /api/v1/ingest/events`: NDJSON, 최대 5 MiB / 5,000줄, `Idempotency-Key`, 소스 전용 토큰. `source_id`는 토큰이 결정하며, 페이로드에서 다른 소스라고 주장할 수 없다.
 - `POST /api/v1/agents/heartbeat`, `GET /api/v1/agents/tasks`, `POST /api/v1/agents/tasks/{id}/result` (태스크 경로는 후반 Phase에서만).
-- 순서: 형식 검증(UTF-8, 줄 크기 ≤ 1 MiB) → 원본 배치에 추가(배치를 닫을 때 fsync) → `psoc.events.raw` 발행 → `202`. 내용을 파싱하기 전에 원본부터 저장한다.
+- 순서 (Phase 2c, Redis 결정 B, ADR-0025): 형식 검증(UTF-8, 줄 크기 ≤ 1 MiB) → 원본 배치에 추가(배치를 닫을 때 fsync) → PostgreSQL `raw_batches`에 배치 레코드 커밋 → `202`. 내용을 파싱하기 전에 원본부터 저장한다. **2c는 Redis에 의존하지 않는다.**
+- Phase 2d부터: `raw_batches` 커밋 **뒤에** `psoc.events.raw`로 신호를 발행한다. 발행이 실패해도 요청은 실패시키지 않는다. 처리 여부의 기준은 `raw_batches`의 정규화 진행 위치이고, 주기적인 대조 작업이 신호가 유실된 배치를 다시 찾아낸다 (독립 리뷰 HI-02, AI-05).
 
 ### 5.2 로컬 파일 커넥터
 - 검증 실습 환경과 픽스처용. 읽기 전용으로 마운트된 파일을 따라 읽으며, 전송기와 같은 코드 경로를 쓴다. 레거시 `iter_raw_events`의 견고성을 이식한다 [V].
@@ -49,9 +50,11 @@
 - 판단이나 변환은 하지 않는다(프레이밍만). 정규화는 중앙에서 하므로 원본 바이트가 항상 기준이 된다.
 - pcap 참조용으로 **pcap 파일 메타데이터**(이름, 시작·종료 시각, 크기, 회전 시 sha256)를 `sensor_pcap` 레코드로 보고한다(ADR-0020).
 
-### 5.4 스트림 프레임워크
+### 5.4 스트림 프레임워크 (Phase 2d에 도입, ADR-0004·0025)
+- Redis Streams는 신호 전달 계층이다. 정합성의 기준은 PostgreSQL이다. Redis 데이터가 사라져도 PostgreSQL과 원본 저장소에서 다시 만들 수 있어야 한다.
 - 역할별 소비자 그룹. DB 커밋 후 `XACK`. 60초 후 `XAUTOCLAIM`으로 재처리. 5회 실패하면 DLQ. 지연(lag) 지표. `MAXLEN ~` [A: 조정 필요].
-- `events.raw`를 제외한 메시지에는 ID만 담는다. 소비자는 상태를 PostgreSQL에서 다시 읽으므로, 오래된 메시지가 최신 상태를 덮어쓸 수 없다.
+- 메시지에는 ID와 참조만 담는다. 소비자는 상태를 PostgreSQL에서 다시 읽으므로, 오래된 메시지가 최신 상태를 덮어쓸 수 없다.
+- `events.raw`도 원본 바이트 대신 `raw_ref`(배치 ID, 줄 범위, 해시)만 담는 것을 제안한다 (`../design/event-schema.md` §3.2·§3.3, 제안). 최종 형식과 원본 저장 매체는 2c·2d 설계에서 확정한다 [Q].
 
 ## 6. `events` (정규화)
 - Common Event v1 (`event-schema.md` §4). 최상위 필드는 고정(closed)이고, 추가 정보는 `attributes`에 넣는다.

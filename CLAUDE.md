@@ -62,12 +62,45 @@ Do not assume every legacy component should be reused.
 Provide a reuse assessment before implementation.
 
 ## 7. Workflow
+
+### 7.1 Phase 0 (설계 승인 완료, 2026-11-17)
+아래 규칙은 Phase 0 동안 적용했다. Phase 1 세부 계획이 승인되기 전까지는
+이 규칙이 계속 적용된다 (§7.2는 그 승인 뒤에 효력이 생긴다).
 - Start with Phase 0: repository analysis and architecture planning.
 - Do not implement application features during Phase 0.
 - Do not install packages or modify host configuration.
 - Do not start Docker services or VMware VMs.
 - Produce documentation and a development roadmap.
 - Stop after Phase 0 and wait for explicit approval.
+
+### 7.2 Phase 1 이후 실행 범위
+상태: P1-Q6·P1-Q7 대화상 결정(2026-11-17)을 반영한 규칙이다.
+Phase 1 세부 계획(`docs/design/phase1-plan.md`)이 승인되어야 효력이 생긴다.
+
+- 실행 승인은 P1-Q7 위험도 기반 정책을 따른다.
+  작업별 위험도 매핑은 `docs/design/phase1-plan.md` §1.1에 둔다.
+  - 낮은 위험: 사전 정의된 범위 안에서 자율 수행하고 보고에 기록한다.
+  - 중간 위험: 개발 단계(1a~1g)를 시작할 때 일괄 승인을 받는다.
+  - 높은 위험: 목적과 영향을 설명하고 승인을 요청한다.
+  - 파괴적 작업: 매번 별도의 명시적 승인을 받는다.
+- 다음은 위험도와 관계없이 고정 규칙이다.
+  - 기존 컨테이너와 볼륨을 삭제하지 않는다
+    (과거 WSL 내부 Docker Engine 데이터 `/var/lib/docker` 포함).
+  - 데이터 삭제와 초기화는 별도 승인을 받는다.
+  - `../legacy-suricata/` 변경은 별도 승인을 받는다 (§2의 읽기 전용 규칙은 그대로 유지).
+- Docker 엔진: PSOC는 Docker Desktop 엔진 하나만 쓴다 (Q-19, ADR-0024 제안).
+  Docker 명령을 실행하기 전에 `docker info --format '{{.Name}}'` 결과가
+  `docker-desktop`인지 확인한다. 다르면 중단하고 보고한다.
+  WSL 안의 Docker CE 패키지와 systemd는 건드리지 않는다.
+- 호스트 Python에는 패키지를 설치하지 않는다. 의존성 설치와 테스트는
+  컨테이너 안에서만 한다 (P1-Q4, ADR-0023 예정).
+- `docker` 그룹 권한은 사실상 root 권한이다. 승인 범위 밖의 Docker 명령은
+  §4의 privileged command로 취급한다.
+- Git (P1-Q6): `main`에 직접 커밋하지 않는다. 작업은 `main`에서 만든
+  feature branch에서 하고, 단계 검토·승인 뒤 커밋한다. push와 `main` 병합은
+  소유자 승인 후에만 한다. 로컬 commit(중간)과 원격 push(높음)는 위험도가
+  다르다. Git·비밀 파일 작업의 위험도는 `docs/design/phase1-plan.md` §1.1을 따른다.
+- 비밀 파일을 Git 추적 대상에 넣지 않는다 (§4).
 
 ## Language Policy
 PSOC 프로젝트와 관련된 모든 소통은 한국어를 기본으로 한다.

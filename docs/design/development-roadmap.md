@@ -20,32 +20,32 @@
 |---|---|---|---|
 | F1 | Docker Desktop이 VMnet host-only IP에만 포트를 게시할 수 있는지, Wi-Fi·LAN에서는 접근할 수 없는지 | Phase 5 전 | Docker Desktop, 경우에 따라 Windows 방화벽 규칙 |
 | F2 | Security VM 센서 가시성: 옵션 A~D(시스템 아키텍처 §2.3)에서 Suricata·Zeek가 실제로 무엇을 보는지 | Phase 5 전 | VMware 네트워크 |
-| F3 | `.wslconfig` 메모리·CPU 상한과 코어 스택의 실제 사용량 측정 | Phase 2 전 | WSL2 설정 |
+| F3 | `.wslconfig` 메모리·CPU 상한과 코어 스택의 실제 사용량 측정. [T01] 현재 `.wslconfig` 없음, WSL2 VM 메모리 약 15 GiB. Phase 1에는 충분, Phase 2 이후 고부하 작업 전 재측정 | Phase 2 전 | WSL2 설정 |
 | F4 | 선택한 설정으로 Sysmon을 설치하고 하루 이벤트량 측정 | Phase 6 전 | Windows 호스트 (관리자 권한) |
 | F5 | **Hyper-V 환경의 CAPE 호스팅**: 중첩 가상화가 가능한지, 아니면 대안 토폴로지(시스템 아키텍처 §2.6) | Phase 11 전 | VMware, 경우에 따라 별도 하드웨어 |
-| F6 | 레거시 로그에 기록된 WSL 내부 Docker Engine [L]과 Docker Desktop이 함께 있을 때의 충돌과 context | Phase 1 전 | Docker 설정 |
+| F6 | 레거시 로그에 기록된 WSL 내부 Docker Engine [L]과 Docker Desktop이 함께 있을 때의 충돌과 context. **부분 해소 [T01, 2026-11-17]:** 실제 엔진은 Docker Desktop(`docker-desktop`)이고 WSL 내부 `dockerd`는 실행되지 않는다. 남은 항목: systemd를 켤 때의 소켓 경합 [A], 과거 데이터 `/var/lib/docker`(약 2.4 GB) 무결성 미확인. 정책은 ADR-0024 (제안) | Phase 1 전 | Docker 설정 (읽기 전용 확인만 수행) |
 
 ---
 
 ## Phase 0: 분석과 아키텍처 ✅ (이번 산출물)
 
 ## Phase 1: 기반
-> 세부 계획은 `phase1-plan.md`에 있다 (2026-11-17, 승인 대기). 그 계획에는 아래 목록을 바꾸자는 제안이 포함되어 있다. TLS는 2c로, Redis는 2d로 미루고, 감사(1e)와 인증(1f)의 순서를 바꾼다. 승인되면 이 목록을 고친다.
+> 세부 계획은 `phase1-plan.md`에 있다 (2026-11-17, 승인 대기, **구현은 시작하지 않음**). 아래 목록은 그 계획의 P1-Q1~Q3 **대화상 결정**(2026-11-17)을 반영해 고쳤다: TLS는 2c로, Redis는 2d로 미루고, 감사(1e)와 인증(1f)의 순서를 바꾼다. 계획 전체의 승인은 아직 대기 중이다.
 
-- 1a 저장소 구조, 해시로 고정한 의존성이 담긴 `pyproject.toml`, ruff, 오프라인 네트워크 가드를 갖춘 pytest(레거시 패턴), 로컬 CI 스크립트.
-- 1b 승인된 결정을 바탕으로 ADR 0001~0020 작성 (한국어).
-- 1c `deploy/compose.yaml` (프로필): postgres, redis (ACL, AOF), `ui-api`. 127.0.0.1 바인딩, secret 파일, `env.example`. 로컬 CA와 TLS.
+- 1a 저장소 구조, 해시로 고정한 의존성이 담긴 `pyproject.toml`, ruff, 오프라인 네트워크 가드를 갖춘 pytest(레거시 패턴), 로컬 CI 스크립트. 의존성 설치와 테스트는 컨테이너 안에서만 (P1-Q4).
+- 1b ADR 0001~0025 작성 (한국어). 승인된 ADR과 대화상 결정, 제안 상태를 구분해 기록한다.
+- 1c `deploy/compose.yaml` (프로필): postgres, `ui-api`. 127.0.0.1 바인딩, secret 파일, `env.example`. (redis는 2d로, 로컬 CA와 TLS는 2c로 이동)
 - 1d `core` (설정, UTC, ID, 오류, 마스킹 JSON 로그), DB 세션, Alembic 기준선.
-- 1e `identity`: 사용자, Argon2id, 세션, CSRF, step-up, API 토큰, RBAC, 최초 admin 생성 CLI.
-- 1f `audit`: 해시 체인, `/audit`, `/audit/verify`.
+- 1e `audit`: 해시 체인, `/audit`, `/audit/verify`. (P1-Q3에 따라 인증보다 먼저)
+- 1f `identity`: 사용자, Argon2id, 세션, CSRF, step-up, API 토큰, RBAC, 최초 admin 생성 CLI. 시작 전에 UQ-05(`Secure` 쿠키 동작) 확인.
 - 1g 상태 확인 엔드포인트. 경로-역할 행렬 테스트. 모듈 경계 적합성 테스트.
 - **인수 기준:** 스택이 정상 상태로 뜬다. 인증 흐름이 감사 로그에 남는다. 변조하면 verify가 탐지한다. 모든 단위 테스트가 오프라인으로 돈다.
 
 ## Phase 2: 신뢰할 수 있는 수집 파이프라인 (픽스처 기반)
 - 2a `sources`, `assets`, `agents` 등록과 등록 토큰.
 - 2b 원본 저장소(해시 배치)와 `raw_batches`.
-- 2c `ingest-api` 리스너(별도 라우터 세트, ADR-0015), NDJSON 엔드포인트, 멱등성.
-- 2d 스트림 프레임워크: 소비자 그룹, 커밋 후 ack, 재시도, DLQ, 지연 지표.
+- 2c `ingest-api` 리스너(별도 라우터 세트, ADR-0015), NDJSON 엔드포인트, 멱등성, TLS(ADR-0022). 원본 배치와 `raw_batches`를 PostgreSQL에 기록하고 202를 응답한다. **Redis에 의존하지 않는다** (Redis 결정 B, ADR-0025).
+- 2d Redis Streams 도입과 스트림 프레임워크: 소비자 그룹, 커밋 후 ack, 재시도, DLQ, 지연 지표. `raw_batches` 커밋 뒤 신호 발행, PostgreSQL 기준 대조 작업. 정합성의 기준은 PostgreSQL이고 Redis는 신호 전달 계층이다.
 - 2e Suricata 정규화기(레거시 `events.py` 이식)와 Zeek 정규화기. 픽스처: 레거시 EVE [V]와 합성 Zeek 로그.
 - 2f 로컬 파일 커넥터와 **센서 전송기**(Python): 체크포인트, 로그 회전, spool, heartbeat. 픽스처 파일로 테스트.
 - 2g 이벤트 API (해시 검증을 포함한 원본 조회).

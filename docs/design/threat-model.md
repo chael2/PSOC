@@ -2,7 +2,9 @@
 
 상태: Phase 0 초안, 개정 3 (한국어판, 2026-11-17). 아직 승인되지 않았다. 방법: 데이터 흐름 분해 → 신뢰 경계별 STRIDE 분석 → 남용 사례와 완화 방안. Phase가 끝날 때마다 다시 검토한다.
 
-태그: **[F]** 고정 요구사항 · **[V]** 검증됨 · **[R]** 권고 (완화 방안) · **[A]** 가정 · **[Q]** 미해결 질문
+개정 3.1 (2026-11-17): T01 환경 점검 결과를 반영해 §1 가정, TB-14, TB-15(신규), T26, T40(신규), §7을 보강했다. 승인 상태는 바뀌지 않았다.
+
+태그: **[F]** 고정 요구사항 · **[V]** 검증됨 · **[T01]** 2026-11-17 데스크톱 WSL 환경 점검에서 확인 · **[R]** 권고 (완화 방안) · **[A]** 가정 · **[Q]** 미해결 질문
 
 STRIDE는 위협을 여섯 가지로 분류하는 방법이다: 위장(Spoofing), 변조(Tampering), 부인(Repudiation), 정보 노출(Information disclosure), 서비스 거부(DoS), 권한 상승(Elevation of privilege).
 
@@ -11,7 +13,9 @@ STRIDE는 위협을 여섯 가지로 분류하는 방법이다: 위장(Spoofing)
 ## 1. 범위와 가정
 
 - **[F]** PSOC는 Windows 11 호스트(엔드포인트, 브라우저, 에이전트), Docker Desktop이 있는 WSL2(PSOC 코어), Linux Security VM(Suricata, Zeek), 격리된 CAPE 샌드박스에 걸쳐 있다. 모두 소유자가 소유하고 운영한다.
-- **[A]** PSOC 코어가 실행되는 환경(WSL2/Docker Desktop)은 신뢰한다. Windows 호스트는 *감시 대상*이므로 일부만 신뢰한다. 장악되었을 수 있고, 그것을 탐지하는 것이 PSOC의 목적이다.
+- **[A]** PSOC 코어가 실행되는 환경(WSL2/Docker Desktop)은 신뢰한다. Windows 호스트는 *감시 대상*이므로 일부만 신뢰한다. 장악되었을 수 있고, 그것을 탐지하는 것이 PSOC의 목적이다. (이 가정의 한계는 독립 리뷰 CR-01 참조.)
+- **[T01]** PSOC 엔진은 Docker Desktop 하나다. WSL 안의 Docker CE 패키지는 설치되어 있지만 `dockerd`가 실행되지 않는다. Docker Desktop WSL Integration 대상은 `Ubuntu-22.04` 하나이며, `kali-linux` Integration은 2026-11-17에 해제했다. 같은 WSL2 VM에 `Ubuntu-22.04`, `kali-linux`, `docker-desktop` 배포판이 함께 있다.
+- **[A]** 따라서 "코어 환경을 신뢰한다"는 가정은 **같은 WSL2 VM의 모든 배포판을 신뢰한다**는 뜻을 포함한다. WSL2 배포판들은 커널, 네트워크 네임스페이스, `/mnt/wsl`을 함께 쓴다. Integration 해제는 Kali의 일반 사용자 권한 경로를 없애는 완화책이고, 강한 격리 경계가 아니다 (TB-15, T40).
 - **[A]** UI는 Windows 호스트의 `127.0.0.1`에서만 접근할 수 있다. VMnet host-only 네트워크에서는 `ingest-api`에만 접근할 수 있다. 원격 접속이 필요해지면 VPN이나 SSH 터널을 쓴다. Q-1.
 - **[F]** 악성코드는 호스트나 일반 컨테이너에서 절대 실행하지 않는다.
 - **[V]** 레거시 실습 환경은 내부 전용이다(`internal: true`, 게시된 포트 없음).
@@ -47,7 +51,8 @@ STRIDE는 위협을 여섯 가지로 분류하는 방법이다: 위장(Spoofing)
 | TB-11 | Security VM (VMnet host-only) ↔ `ingest-api` | 센서 VM은 적대적 트래픽을 다루므로 장악될 수 있다 |
 | TB-12 | Windows 에이전트 ↔ PSOC | 양방향: 장악된 호스트는 거짓을 보내고, 장악된 PSOC는 에이전트에 명령을 내릴 수 있다. 읽기 전용 단계에서는 가상 서비스 계정으로 실행한다. 대응 단계의 권한 구조는 별도 ADR로 정한다 (시스템 아키텍처 §11.4). |
 | TB-13 | PSOC ↔ CAPE 관리 API | CAPE 호스트와 그 보고서. 바로 옆에서 악성코드가 실행된다. |
-| TB-14 | 소유자의 호스트 설정 (Sysmon 설치, `.wslconfig`, 방화벽 규칙, VMnet) | 변경은 특권 작업이며 승인이 필요하다 [F] |
+| TB-14 | 소유자의 호스트 설정 (Sysmon 설치, `.wslconfig`, 방화벽 규칙, VMnet, Docker Desktop 설정(WSL Integration 대상, AutoStart), WSL systemd 설정) | 변경은 특권 작업이며 승인이 필요하다 [F] |
+| TB-15 | 같은 WSL2 VM의 다른 배포판 (특히 공격 도구가 설치된 `kali-linux`) ↔ Docker Desktop 엔진·PSOC loopback 포트 | PSOC가 아닌 배포판의 프로세스. 공유 자원: 커널, 네트워크 네임스페이스, `/mnt/wsl` |
 
 ## 4. STRIDE 분석
 
@@ -78,7 +83,7 @@ STRIDE는 위협을 여섯 가지로 분류하는 방법이다: 위장(Spoofing)
 | T23 | TB-9 | **격리 실패** | 실습 공격 트래픽이 실제 네트워크로 새거나, PSOC가 실습 경보에 대응 조치를 한다 | 실습 환경은 `internal: true` 네트워크의 별도 Compose 프로젝트로 유지한다 [V]. `lab` 신뢰 수준 소스는 기본적으로 SOAR 격리 조치에서 제외한다. | 낮음 |
 | T24 | TB-10 | **공급망** | 악성이거나 장악된 패키지·이미지·룰 | 해시로 버전 고정(`pip --require-hashes`, npm lockfile, `go.sum`), 다이제스트로 이미지 고정 [V 선례], 최소 의존성, CI 단계의 정기 감사(`pip-audit`, `npm audit`, `govulncheck`), `content/` 리뷰 | 중간 |
 | T25 | 전체 | **정보 노출 (비밀 값)** | 비밀 값이 Git에 커밋되거나 로그에 출력된다 | `.gitignore`가 이미 `.env*`, 키, 샘플, pcap을 다룬다 [V `psoc/.gitignore`]. 커밋 전 비밀 값 스캔(나중에). 로그 마스킹. `/readyz`는 아무 정보도 드러내지 않는다. | 낮음 |
-| T26 | 호스트 | **권한 상승** | Docker 소켓을 마운트했거나 `privileged`인 컨테이너가 호스트를 장악한다 | 정책으로 금지하고 compose 검사 테스트로 확인한다. capability는 센서에만 준다. | 낮음 |
+| T26 | 호스트 | **권한 상승** | Docker 소켓을 마운트했거나 `privileged`인 컨테이너가 호스트를 장악한다. 또한 `docker` 그룹에 속한 WSL 사용자(현재 `chael2` [T01])는 Docker 제어 권한, 즉 사실상 root 권한을 가진다 | 정책으로 금지하고 compose 검사 테스트로 확인한다. capability는 센서에만 준다. 엔진에 접근하는 배포판과 사용자를 최소로 유지한다 (Integration은 `Ubuntu-22.04`만). 승인 범위 밖의 Docker 명령은 특권 명령으로 취급한다 (CLAUDE.md §7.2). | 낮음 |
 | T27 | TB-11 | **권한 상승 / 횡적 이동** | 장악된 Security VM이 PSOC를 공격한다 | 별도 `ingest-api` 리스너(수집 경로만)를 VMnet IP에만 바인딩하고, Wi-Fi·LAN 어댑터에는 절대 열지 않는다. TLS. 소스 전용 토큰. 엄격한 본문 크기 제한. VM에서는 UI·인증 경로에 닿을 수 없다. | 중간 |
 | T28 | TB-11 | **위장 / 오염** | 센서가 IP에 누명을 씌우려고 가짜 경보를 주입한다 | UI에 소스 신뢰 수준 표시. 격리 조치는 절대 자동이 아니다. 보호 대상. 엔드포인트 데이터와 교차 확인. | 중간 |
 | T29 | TB-12 | **권한 상승 (RCE 통로)** | 공격자가 에이전트의 대응 기능을 악용해 SYSTEM 권한으로 코드를 실행한다 | 범용 명령 조치가 없다. 타입이 정해진 허용 목록 조치만 있다. 등록 시 고정한 키로 Ed25519 서명한 태스크. nonce와 만료. PSOC가 바꿀 수 없는 로컬 허용 목록. 대응 권한은 기본적으로 꺼져 있고 admin이 에이전트별로 부여한다. | 중간 |
@@ -92,6 +97,7 @@ STRIDE는 위협을 여섯 가지로 분류하는 방법이다: 위장(Spoofing)
 | T37 | 정적 분석 | **권한 상승** | 조작된 샘플로 파서 취약점(pefile, lief, capa, YARA)을 악용한다 | 강화 분석 컨테이너: 네트워크 없음, 읽기 전용 파일시스템, 비 root, capability 없음, 리소스 제한, 파일 하나만 읽기 전용 마운트. 파서는 최신 상태 유지. | 낮음~중간 |
 | T38 | TB-14 | **잘못된 설정** | VMnet → 8444 포트를 열다가 실수로 LAN·Wi-Fi에 노출한다 | 방화벽 규칙은 VMnet 어댑터와 출발지 서브넷으로 범위를 좁힌다. 인수 테스트로 LAN 쪽에서 포트 검사를 해서 노출 여부를 확인한다. 변경 전에 승인이 필요하다 [F]. | 낮음 |
 | T39 | 탐지 콘텐츠 | **변조 / ReDoS** | 가져온 Sigma·YARA 룰에 폭주하는 정규식이나 노이즈가 많은 룰이 들어 있다 | 로드 시점 검증, 정규식 제한, 룰별 평가 시간 예산(초과하면 자동 비활성화하고 경보), `content/` 리뷰 | 낮음 |
+| T40 | TB-15 | **권한 상승 / 정보 노출** | 같은 WSL2 VM의 다른 배포판(예: Kali)에서 root 권한을 가진 프로세스가 `/mnt/wsl/docker-desktop/shared-sockets/` 아래 엔진 소켓으로 Docker Desktop 엔진을 제어하거나, PSOC의 loopback 포트에 접속한다. **[T01]** 해당 소켓은 `/mnt/wsl`(모든 배포판이 공유) 아래에 root 소유로 있다. **[A]** 다른 배포판의 root가 실제로 접근할 수 있는지는 검증하지 않았다 (독립 리뷰 UQ-16). | Integration은 `Ubuntu-22.04`만 켠다 (Kali 해제 완료 [T01]). PSOC가 아닌 배포판은 필요할 때만 실행한다. PSOC 포트는 127.0.0.1로만 게시하고 UQ-01 검증 때 다른 배포판에서의 접근도 확인한다. 장기적으로는 공격 도구 배포판을 PSOC와 다른 VM이나 장비로 분리하는 방안을 검토한다. | 중간 |
 
 ## 5. 남용 사례 (테스트로 만들 것)
 
@@ -128,3 +134,5 @@ STRIDE는 위협을 여섯 가지로 분류하는 방법이다: 위장(Spoofing)
 ## 7. 미해결 사항
 
 - Q-1 네트워크 가시성과 원격 접속, Q-4 샌드박스 설계, Q-7 대응 범위, Q-16 호스트 백신과 격리 보관. 모두 이 모델의 일부를 바꾸므로, 답이 정해지면 다시 검토해야 한다.
+- TB-15·T40: 다른 WSL 배포판의 root가 Docker Desktop 엔진 소켓과 PSOC loopback 포트에 접근할 수 있는지 (독립 리뷰 UQ-16, 미검증). UQ-01(loopback 게시 범위)도 미해결이다.
+- 운영 업데이트: **[T01]** `unattended-upgrades`는 켜져 있지만 Docker CE 저장소(`download.docker.com`)는 허용 출처가 아니므로 Docker CE는 자동 업그레이드되지 않는다. **[A]** systemd가 꺼져 있어 `apt-daily` 타이머가 동작하지 않으므로, Ubuntu 보안 업데이트도 자동으로 적용되지 않을 가능성이 높다. Ubuntu 보안 업데이트와 Docker 업데이트 정책은 Phase 1g 운영 문서에서 정한다.
