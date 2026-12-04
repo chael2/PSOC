@@ -30,5 +30,5 @@ $PSOC correlate --db "$DB" --ti /demo/ti/indicators.csv
 $PSOC report --db "$DB"
 
 echo "== 5/5 웹 화면 (127.0.0.1 전용)"
-docker compose --profile demo up -d web
+docker compose --profile demo up -d --wait web   # healthcheck가 통과할 때까지 대기
 echo "열기: http://127.0.0.1:8000/incidents    중지: scripts/demo.sh stop"
