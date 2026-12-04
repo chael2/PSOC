@@ -30,3 +30,6 @@ analysis-results/
 
 .DS_Store
 Thumbs.db
+
+# MVP 생성물 (pcap, eve.json, SQLite)
+data/

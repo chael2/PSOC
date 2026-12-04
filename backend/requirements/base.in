@@ -1,0 +1,5 @@
+# 직접 의존성. 해시 고정 lock(base.txt)은 scripts/lock.sh로 컨테이너 안에서 생성한다.
+pydantic>=2,<3
+fastapi
+jinja2
+uvicorn

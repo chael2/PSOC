@@ -1,0 +1,46 @@
+%YAML 1.1
+---
+# PSOC 오프라인(pcap 읽기) 전용 최소 설정. 적히지 않은 항목은 Suricata 기본값을 쓴다.
+# 레거시 lab/suricata/suricata.yaml을 참고해 새로 작성했다 (dns 출력 추가, pcap-log 제거).
+
+vars:
+  address-groups:
+    HOME_NET: "[10.10.0.0/16]"
+    EXTERNAL_NET: "!$HOME_NET"
+  port-groups:
+    HTTP_PORTS: "80"
+
+default-log-dir: /data/eve/
+default-rule-path: /rules
+threshold-file: /rules/threshold.config
+rule-files:
+  - psoc.rules
+
+classification-file: /rules/classification.config
+reference-config-file: /rules/reference.config
+
+outputs:
+  - eve-log:
+      enabled: yes
+      filetype: regular
+      filename: eve.json
+      community-id: true
+      types:
+        - alert:
+            payload-printable: no   # 원본 페이로드는 민감 정보일 수 있어 기록하지 않는다
+        - http:
+            extended: yes
+        - dns
+
+stream:
+  checksum-validation: no
+
+app-layer:
+  protocols:
+    http:
+      enabled: yes
+    dns:
+      tcp:
+        enabled: yes
+      udp:
+        enabled: yes

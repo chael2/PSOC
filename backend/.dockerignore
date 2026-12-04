@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+.git
+tests/
+*.pcap
+*.pem
+*.key
+.env*
