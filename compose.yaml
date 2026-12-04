@@ -1,4 +1,4 @@
-# PSOC MVP. 서비스는 단계별로 추가한다 (M2: pcapgen·suricata, M5: web).
+# PSOC MVP. 서비스는 단계별로 추가한다 (M5: web).
 name: psoc
 
 services:
@@ -13,3 +13,31 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     profiles: ["test"]
+
+  # 합성 pcap 생성 (외부 입력 없음, 네트워크 없음)
+  pcapgen:
+    build:
+      context: ./tools/pcapgen
+    user: "1000:1000"
+    volumes:
+      - ./data:/data
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command: ["/data/pcap/demo.pcap"]
+    profiles: ["demo"]
+
+  # Suricata 오프라인 모드: pcap을 읽어 eve.json을 만든다 (인터페이스 캡처 없음)
+  suricata:
+    image: jasonish/suricata:8.0.8@sha256:d5a3a1785299ab40918d465e54fedf8e3afeeedba76bb64b0cc74dbc20bda2c3
+    user: "1000:1000"
+    entrypoint: ["suricata"]
+    command: ["-c", "/etc/suricata/suricata.yaml", "-r", "/data/pcap/demo.pcap", "-l", "/data/eve", "-k", "none"]
+    volumes:
+      - ./sensors/suricata/suricata.yaml:/etc/suricata/suricata.yaml:ro
+      - ./sensors/suricata/rules:/rules:ro
+      - ./data:/data
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    profiles: ["demo"]

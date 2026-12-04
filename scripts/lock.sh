@@ -11,4 +11,9 @@ docker run --rm -v "$PWD/backend/requirements:/req" -w /req -u "$(id -u):$(id -g
     export PATH="$HOME/.local/bin:$PATH" &&
     pip-compile --quiet --generate-hashes --allow-unsafe --strip-extras -o base.txt base.in &&
     pip-compile --quiet --generate-hashes --allow-unsafe --strip-extras -o dev.txt dev.in'
-echo "lock 파일 생성 완료: backend/requirements/{base,dev}.txt"
+docker run --rm -v "$PWD/tools/pcapgen:/req" -w /req -u "$(id -u):$(id -g)" \
+  -e HOME=/tmp -e PIP_ROOT_USER_ACTION=ignore python:3.12-slim sh -c '
+    pip install --quiet --user pip-tools &&
+    export PATH="$HOME/.local/bin:$PATH" &&
+    pip-compile --quiet --generate-hashes --allow-unsafe --strip-extras -o requirements.txt requirements.in'
+echo "lock 파일 생성 완료: backend/requirements/{base,dev}.txt, tools/pcapgen/requirements.txt"

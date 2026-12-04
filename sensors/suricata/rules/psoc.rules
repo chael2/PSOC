@@ -1,0 +1,6 @@
+# PSOC 데모 룰. 합성 시나리오 전용이다. SID 범위 9100000-9199999를 PSOC가 예약한다
+# (레거시 9000000-9099999와 겹치지 않는다).
+
+alert http any any -> any any (msg:"PSOC synthetic canary beacon"; flow:established,to_server; http.uri; content:"/psoc-canary"; classtype:trojan-activity; sid:9100001; rev:1;)
+
+alert http any any -> any any (msg:"PSOC synthetic SQLi tautology in query"; flow:established,to_server; http.uri; pcre:"/(?:'|%27)(?:\+|%20| )OR(?:\+|%20| )(?:'|%27)/iU"; classtype:web-application-attack; sid:9100002; rev:1;)

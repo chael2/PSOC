@@ -155,6 +155,16 @@ DVWA·공격 시나리오 실행(`runner.py`, `client.py`, `dvwa.py`)과 dry-run
 
 ---
 
+### 5.6 M2에서 확인한 사항 (M3 정규화에 반영)
+
+실제 `eve.json`(Suricata 8.0.8)을 확인해서 알게 된 점이다. [V]
+- DNS 이벤트는 `dns.version = 3`이고 `type`이 `request`/`response`로 나뉜다. 질의는 `dns.queries[].rrname`, 응답 주소는 `dns.answers[].rdata`에 있다.
+- DNS **응답**의 `src_ip`는 리졸버이고 `dest_ip`가 질의한 호스트다. 상관 분석에서 "출발지 IP" 키를 쓸 때 응답은 `dest_ip`를 호스트로 취급해야 한다 (같은 `flow_id`로 요청과 묶을 수 있다).
+- `eve.json`은 시간순으로 정렬되어 있지 않다. 정규화는 줄 순서에 의존하지 않고, 상관 분석 전에 `observed_at`으로 정렬한다.
+- HTTP 필드는 `http.hostname`, `http.url`(경로와 쿼리가 합쳐져 있음), `http.http_user_agent`, `http.http_method`, `http.status`다. `url_path`와 `url_query`는 정규화가 `?` 기준으로 나눈다.
+- 알림 심각도는 `alert.severity`(1=high)다. 이 값은 classification 파일이 있어야 의미가 있어서, `sensors/suricata/rules/classification.config`를 저장소에 포함했다.
+- 합성 시나리오 결과: 알림 5, DNS 4, HTTP 6건. pcap 64패킷이고, 두 번 생성한 pcap의 sha256이 같다 (재현 가능).
+
 ## 6. 구현 단계
 
 각 단계가 끝나면 "무엇을 만들었고 어떻게 확인했는지"를 짧게 보고한다. 커밋은 소유자 확인 뒤에, AI 표시 없이 한다.
